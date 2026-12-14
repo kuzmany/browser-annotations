@@ -58,18 +58,43 @@ To update later: `git pull`, then hit **Reload** on the extension card.
 
 Works on any normal web page. (Not on `chrome://` pages, the Web Store or PDFs — you'll see a red `!`.)
 
+### Apply straight to your terminal (tmux)
+
+Skip copy-paste. Click a link your agent printed in a tmux pane, turn the overlay on, and the panel
+shows **↩ the session you came from** (e.g. `bh-annotate · projects:3.1`). Annotate, press **Apply**
+(**Alt+Shift+Enter**), and the notes land in that Claude Code / Codex session as a submitted prompt.
+
+- **How it knows:** a small local helper (`bridge/bh-bridge.mjs`) finds the tmux pane whose history
+  contains the tab's URL; ties go to the pane you looked at last. Claude Code sessions are named from
+  `~/.claude/sessions/`. Wrong guess? Pick another session from the dropdown — the tab remembers it.
+- **Only new notes go:** sent notes dim with a *sent* tag, so each review round is one fresh prompt.
+- **Setup once:** `bridge/install.sh` (systemd user service on `127.0.0.1:47777`, Node ≥ 18, tmux).
+  On WSL use `bridge/install.sh --system`: it runs under PID 1, so it comes back even when an
+  out-of-memory kill takes down the systemd user manager.
+  Without the helper the row says *offline* and Copy works as before.
+- **Safety:** the helper only pastes into panes running `claude` or `codex` — never a shell — and
+  refuses requests from web pages (custom header + localhost Host check).
+
+### Review a GitHub pull request
+
+Open a PR's **Files changed** tab, turn the overlay on, and click a diff line (or select several
+lines). The note box shows `path/to/file.php:87`; type the review comment. **Apply** sends all
+comments to the Claude Code / Codex session whose worktree is on the PR's head branch — found by
+branch, not by URL. Each comment carries the file, line (or `(old)` for the base side) and the code.
+Nothing is posted to GitHub.
+
 ### Shortcuts
 
 | Key | What it does |
 |---|---|
 | **Alt+Shift+A** | turn the overlay on / off |
 | **Alt+Shift+C** | copy all notes (ready to paste) |
-| **Alt+A** | pause / resume capture (clicks pass through while paused) |
+| **Alt+Shift+Enter** | apply new notes to the terminal session (needs the bridge) |
 | **Alt+Shift+X** | clear all notes (asks first) |
 | **⌘/Ctrl+Enter** | save the note · **Esc** to cancel |
 
-The panel's **? shortcuts** link shows the same list. If **Alt+A** does nothing, Chrome left it
-unassigned — that link opens `chrome://extensions/shortcuts` where you can set it.
+The panel's **? shortcuts** link shows the same list. To click the page itself, turn the overlay off
+(**Alt+Shift+A**) and on again — notes are kept.
 
 ## What your agent gets
 
@@ -132,11 +157,12 @@ Below those highlight versions everything still works — the quote just isn't p
 
 ## Privacy & permissions
 
-Nothing is collected, nothing is sent anywhere, no remote code is loaded. Notes live in your browser's
-`localStorage` and only leave it when *you* press Copy. Four permissions, all needed:
+Nothing is collected, nothing is sent to any server, no remote code is loaded. Notes live in your
+browser's `localStorage` and only leave it when *you* press Copy or Apply. Four permissions:
 `activeTab` (reach the tab you're on) · `scripting` (inject the overlay) · `storage` (remember on/off
-per tab) · `clipboardWrite` (the copy shortcut). No host permissions — no access to any site until
-you switch it on. See [PRIVACY.md](PRIVACY.md).
+per tab) · `clipboardWrite` (the copy shortcut). One host permission, `http://127.0.0.1:47777/*` —
+your own machine's terminal bridge, nothing else. No access to any website until you switch it on.
+See [PRIVACY.md](PRIVACY.md).
 
 ## More
 

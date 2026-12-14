@@ -1,0 +1,13 @@
+# systemd user unit for the browser-annotations terminal bridge.
+# Install: bridge/install.sh   (or copy to ~/.config/systemd/user/ and edit the path)
+[Unit]
+Description=browser-annotations terminal bridge (tmux pane lookup + paste)
+
+[Service]
+Environment=PATH=%h/.local/share/mise/shims:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/env node __BRIDGE_DIR__/bh-bridge.mjs
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

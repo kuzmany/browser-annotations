@@ -26,11 +26,12 @@
   var S = (window[NS] = { installed: true, ready: false, items: [],
     mode: (typeof window.__bhAnnoStartMode === "boolean" ? window.__bhAnnoStartMode : true) });
   // Per-route key (path + hash) so single-page-app navigation re-keys correctly.
-  function getKey() { return "bh-anno:" + location.pathname + location.hash; }
+  function isPR() { return /(^|\.)github\.com$/.test(location.hostname) && /^\/[^/]+\/[^/]+\/pull\/\d+/.test(location.pathname); }
+  function getKey() { return "bh-anno:" + location.pathname + (isPR() ? "" : location.hash); }
   try { var saved = localStorage.getItem(getKey()); if (saved) S.items = JSON.parse(saved) || []; } catch (e) {}
   var seq = S.items.reduce(function (m, a) { return Math.max(m, a.id || 0); }, 0);
-  // Running as the extension (vs console-paste standalone)? Decides whether Alt+A is
-  // handled here or by the browser command in background.js (immune to page accesskeys).
+  // Running as the extension (vs console-paste standalone)? Gates the terminal bridge and
+  // the "open shortcuts page" link, which both need the background worker.
   var _isExt = !!(typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.id);
 
   function save() { try { localStorage.setItem(getKey(), JSON.stringify(S.items)); } catch (e) {} }
@@ -81,7 +82,7 @@
     "#bh-hl-tag{position:absolute;top:-22px;left:-2px;background:" + ACCENT + ";color:#fff;font:600 11px/1 " + MONO + ";padding:3px 7px;border-radius:6px;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.35)}" +
     ".bh-pin{position:absolute;z-index:" + (Z + 1) + ";min-width:22px;height:22px;padding:0 6px;background:" + ACCENT + ";color:#fff;font:700 12px/22px " + FONT + ";text-align:center;border-radius:999px;box-shadow:0 2px 8px rgba(0,0,0,.45);cursor:pointer;pointer-events:auto;transition:transform .12s ease,box-shadow .12s ease,background .12s ease}" +
     ".bh-pin:hover{transform:scale(1.18);background:" + ACCENT_H + ";box-shadow:0 4px 14px rgba(16,163,127,.5)}" +
-    "#bh-input{position:fixed;z-index:" + (Z + 3) + ";width:320px;background:" + BG + ";color:" + TXT + ";border:1px solid " + BORD + ";border-radius:16px;padding:14px;box-shadow:0 16px 48px rgba(0,0,0,.55),0 0 0 1px " + BORD_S + ";display:none;animation:bh-pop .16s ease both}" +
+    "#bh-input{position:fixed;z-index:" + (Z + 3) + ";right:auto;bottom:auto;height:auto;margin:0;overflow:visible;width:320px;background:" + BG + ";color:" + TXT + ";border:1px solid " + BORD + ";border-radius:16px;padding:14px;box-shadow:0 16px 48px rgba(0,0,0,.55),0 0 0 1px " + BORD_S + ";display:none;animation:bh-pop .16s ease both}" +
     "#bh-input .bh-ihead{display:flex;align-items:center;gap:8px;margin:-14px -14px 10px;padding:9px 14px;background:" + HDR + ";border-bottom:1px solid " + BORD + ";border-radius:16px 16px 0 0;cursor:move;user-select:none}" +
     "#bh-input .bh-badge{font:700 10px/1 " + FONT + ";letter-spacing:.08em;text-transform:uppercase;color:#fff;background:" + ACCENT + ";padding:4px 9px;border-radius:999px}" +
     "#bh-input .bh-badge.c{background:#3b82f6}" +
@@ -95,16 +96,27 @@
     ".bh-btn:active{transform:translateY(1px)}" +
     ".bh-btn.p{background:" + ACCENT + ";color:#fff}.bh-btn.p:hover{background:" + ACCENT_H + "}" +
     ".bh-btn.s{background:transparent;color:" + MUT + ";border-color:" + BORD + "}.bh-btn.s:hover{background:" + SURF + ";color:" + TXT + "}" +
-    "#bh-panel{position:fixed;right:16px;bottom:16px;z-index:" + (Z + 2) + ";width:336px;max-height:48vh;display:flex;flex-direction:column;background:" + BG + ";color:" + TXT + ";border:1px solid " + BORD + ";border-radius:18px;box-shadow:0 18px 56px rgba(0,0,0,.55),0 0 0 1px " + BORD_S + ";overflow:hidden;animation:bh-rise .24s cubic-bezier(.22,1,.36,1) both}" +
-    "#bh-panel .h{display:flex;align-items:center;gap:8px;padding:13px 14px;background:" + HDR + ";border-bottom:1px solid " + BORD + "}" +
+    "#bh-panel{position:fixed;top:auto;left:auto;right:16px;bottom:16px;margin:0;z-index:" + (Z + 2) + ";width:336px;max-height:48vh;min-width:280px;min-height:150px;max-width:96vw;resize:both;display:flex;flex-direction:column;background:" + BG + ";color:" + TXT + ";border:1px solid " + BORD + ";border-radius:18px;box-shadow:0 18px 56px rgba(0,0,0,.55),0 0 0 1px " + BORD_S + ";overflow:hidden;animation:bh-rise .24s cubic-bezier(.22,1,.36,1) both}" +
+    "#bh-panel .h{cursor:move;user-select:none;display:flex;align-items:center;gap:8px;padding:13px 14px;background:" + HDR + ";border-bottom:1px solid " + BORD + "}" +
     "#bh-panel .h .dot{width:8px;height:8px;border-radius:50%;background:" + ACCENT + ";flex:0 0 auto;box-shadow:0 0 0 3px rgba(16,163,127,.18)}" +
     "#bh-panel .h .ttl{font:600 14px/1 " + FONT + ";letter-spacing:.2px;white-space:nowrap;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}" +
     "#bh-panel .h button{flex:0 0 auto;cursor:pointer;border:1px solid " + BORD + ";background:transparent;color:" + MUT + ";border-radius:999px;font:600 11px/1 " + FONT + ";padding:7px 11px;letter-spacing:.2px;transition:background .15s ease,color .15s ease,border-color .15s ease,transform .08s ease}" +
+    "#bh-panel .h button.bh-x{border:0;padding:6px 7px;font-size:13px;margin-left:-4px}" +
     "#bh-panel .h button:hover{background:" + SURF + ";color:" + TXT + "}" +
     "#bh-panel .h button:active{transform:translateY(1px)}" +
     "#bh-panel .h button:first-of-type{background:" + ACCENT + ";color:#fff;border-color:transparent}" +
     "#bh-panel .h button:first-of-type:hover{background:" + ACCENT_H + "}" +
-    "#bh-list{overflow:auto;padding:8px}" +
+    // terminal bridge row: origin session picker + Apply (hidden when not running as the extension)
+    "#bh-term{display:none;align-items:center;gap:8px;padding:8px 10px 8px 14px;border-bottom:1px solid " + BORD + ";background:" + HDR + "}" +
+    "#bh-term .g{color:" + ACCENT + ";font:700 13px/1 " + FONT + ";flex:0 0 auto}" +
+    "#bh-term select{flex:1;min-width:0;background:" + SURF + ";color:" + TXT + ";border:1px solid " + BORD + ";border-radius:999px;padding:6px 10px;font:12px/1.2 " + FONT + ";outline:none;cursor:pointer}" +
+    "#bh-term select:focus{border-color:" + ACCENT + "}" +
+    "#bh-term .off{flex:1;color:" + MUT + ";font:11px/1.35 " + FONT + ";cursor:pointer}#bh-term .off:hover{color:" + TXT + "}" +
+    "#bh-term .bh-btn{padding:7px 12px;flex:0 0 auto}" +
+    "#bh-list .it.sent{opacity:.45}" +
+    "#bh-list .it .tag{display:inline-block;margin-left:6px;color:" + ACCENT + ";font:600 10px/1 " + FONT + ";letter-spacing:.06em;text-transform:uppercase}" +
+    ".bh-pin.sent{opacity:.35}" +
+    "#bh-list{overflow:auto;padding:8px;flex:1;min-height:0}" +
     "#bh-list::-webkit-scrollbar{width:8px}#bh-list::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12);border-radius:8px}" +
     "#bh-list .empty{padding:18px 12px;color:" + MUT + ";font:13px/1.8 " + FONT + ";text-align:left}" +
     "#bh-list .it{display:flex;gap:10px;padding:11px 8px;border-bottom:1px solid " + BORD_S + ";font:13px/1.4 " + FONT + ";border-radius:10px;transition:background .12s ease;animation:bh-fade .18s ease both}" +
@@ -136,7 +148,7 @@
   // ---------- build UI ----------
   var hl = el("div", { id: "bh-hl" }); hl.appendChild(el("div", { id: "bh-hl-tag" }));
 
-  var input = el("div", { id: "bh-input" });
+  var input = el("div", { id: "bh-input", popover: "manual" });
   // header: kind badge (Design = element note, Content = text note) + drag handle
   var inHead = el("div", { class: "bh-ihead" });
   var inBadge = el("span", { class: "bh-badge" });
@@ -148,30 +160,80 @@
   var bSave = btn("Save", "p"), bCancel = btn("Cancel", "s");
   inRow.appendChild(bCancel); inRow.appendChild(bSave);
   input.appendChild(inHead); input.appendChild(inSel); input.appendChild(inTa); input.appendChild(inRow);
-  // drag the note box by its header
+  // drag the note box and the panel by their headers
   var _drag = null;
   function onDragStart(e) {
-    var r = input.getBoundingClientRect();
-    _drag = { x: e.clientX - r.left, y: e.clientY - r.top };
+    var n = e.currentTarget === inHead ? input : panel;
+    if (e.target.closest("button")) return;
+    var r = n.getBoundingClientRect();
+    _drag = { n: n, x: e.clientX - r.left, y: e.clientY - r.top };
     e.preventDefault();
   }
   function onDragMove(e) {
     if (!_drag) return;
-    input.style.left = Math.max(0, Math.min(e.clientX - _drag.x, innerWidth - 80)) + "px";
-    input.style.top = Math.max(0, Math.min(e.clientY - _drag.y, innerHeight - 40)) + "px";
+    placeAt(_drag.n, e.clientX - _drag.x, e.clientY - _drag.y);
   }
-  function onDragEnd() { _drag = null; }
+  function placeAt(n, x, y) {
+    n.style.right = n.style.bottom = "auto";
+    n.style.left = Math.max(0, Math.min(x, innerWidth - 80)) + "px";
+    n.style.top = Math.max(0, Math.min(y, innerHeight - 40)) + "px";
+  }
+  function onDragEnd() {
+    if (_drag.n === panel) { try { localStorage.setItem(PANEL_POS, JSON.stringify([parseInt(panel.style.left), parseInt(panel.style.top)])); } catch (e) {} }
+    _drag = null;
+  }
   inHead.addEventListener("mousedown", onDragStart);
 
-  var panel = el("div", { id: "bh-panel" });
+  var panel = el("div", { id: "bh-panel", popover: "manual" });
   var ph = el("div", { class: "h" });
+  var PANEL_POS = "bh-anno-panel-pos"; // per-site, so a moved panel stays moved
+  ph.addEventListener("mousedown", onDragStart);
+  try { var _pos = JSON.parse(localStorage.getItem(PANEL_POS)); if (_pos) placeAt(panel, _pos[0], _pos[1]); } catch (e) {}
+  // Resize by the bottom-right corner (CSS resize). The panel sits bottom-right by default, so
+  // pin its top-left first — otherwise it would grow away from the cursor.
+  var PANEL_SIZE = "bh-anno-panel-size", _resizing = false;
+  function sizePanel(w, h) { panel.style.width = w + "px"; panel.style.height = h + "px"; panel.style.maxHeight = "92vh"; }
+  try { var _sz = JSON.parse(localStorage.getItem(PANEL_SIZE)); if (_sz) sizePanel(_sz[0], _sz[1]); } catch (e) {}
+  panel.addEventListener("mousedown", function (e) {
+    var r = panel.getBoundingClientRect();
+    if (e.clientX < r.right - 18 || e.clientY < r.bottom - 18) return;
+    placeAt(panel, r.left, r.top); sizePanel(Math.round(r.width), Math.round(r.height));
+    _resizing = true;
+  });
+  function onResizeEnd() {
+    _resizing = false;
+    var r = panel.getBoundingClientRect();
+    try {
+      localStorage.setItem(PANEL_SIZE, JSON.stringify([Math.round(r.width), Math.round(r.height)]));
+      localStorage.setItem(PANEL_POS, JSON.stringify([Math.round(r.left), Math.round(r.top)]));
+    } catch (e) {}
+  }
   var pTitle = el("span", { class: "ttl" });
-  var bMode = document.createElement("button"), bCopy = document.createElement("button"), bClear = document.createElement("button");
-  bMode.setAttribute("data-bh-ui", "1"); bCopy.setAttribute("data-bh-ui", "1"); bClear.setAttribute("data-bh-ui", "1");
+  var bCopy = document.createElement("button"), bClear = document.createElement("button");
+  bCopy.setAttribute("data-bh-ui", "1"); bClear.setAttribute("data-bh-ui", "1");
   bCopy.textContent = "Copy"; bClear.textContent = "Clear";
   ph.appendChild(el("span", { class: "dot" })); ph.appendChild(pTitle);
-  ph.appendChild(bCopy); ph.appendChild(bMode); ph.appendChild(bClear);
+  ph.appendChild(bCopy); ph.appendChild(bClear);
+  // ✕ = same as Alt+Shift+A off: the background removes the overlay and clears the badge,
+  // so the next Alt+Shift+A turns it on again. Notes stay saved.
+  var bClose = document.createElement("button"); bClose.setAttribute("data-bh-ui", "1");
+  bClose.className = "bh-x"; bClose.textContent = "✕"; bClose.title = "Hide (Alt+Shift+A) — notes are kept";
+  bClose.onclick = function () {
+    var local = function () { try { S.destroy(); } catch (e) {} };
+    if (!_isExt) return local();
+    try { chrome.runtime.sendMessage({ type: "bh-close" }, function (r) { void chrome.runtime.lastError; if (!r || !r.ok) local(); }); } catch (e) { local(); }
+  };
+  ph.appendChild(bClose);
   var list = el("div", { id: "bh-list" });
+
+  // Terminal bridge row — "↩ <session you clicked the link in>  [Apply]".
+  var term = el("div", { id: "bh-term" });
+  var tGlyph = el("span", { class: "g", title: "Notes go back to this terminal session" }); tGlyph.textContent = "↩";
+  var tSel = el("select", { title: "Claude session to apply the notes to" });
+  var tOff = el("span", { class: "off", title: "Click to retry" });
+  tOff.textContent = "Terminal bridge offline — start bh-bridge · retry"; tOff.style.display = "none";
+  var bApply = btn("Apply", "p"); bApply.title = "Paste new notes into the session and submit (Alt+Shift+Enter)";
+  term.appendChild(tGlyph); term.appendChild(tSel); term.appendChild(tOff); term.appendChild(bApply);
 
   // Shortcuts cheatsheet — the footer "? shortcuts" link swaps it in over the list.
   var help = el("div", { id: "bh-help" });
@@ -179,7 +241,8 @@
     ["In the browser", [
       ["Toggle annotations on/off", ["Alt+Shift+A"]],
       ["Copy notes (markdown)", ["Alt+Shift+C"]],
-      ["Pause / resume capture", ["Alt+A"]],
+      ["Apply notes to the terminal", ["Alt+Shift+Enter"]],
+      ["Choose the terminal session", ["Alt+Shift+P"]],
       ["Clear all notes", ["Alt+Shift+X"]]
     ]],
     ["While annotating", [
@@ -206,10 +269,10 @@
 
   var foot = el("div", { class: "f" });
   var fLeft = document.createElement("span"); fLeft.textContent = "Copy → paste to your agent";
-  var FOOT_HINT = "⌥A pause · ? shortcuts";
+  var FOOT_HINT = "? shortcuts";
   var fRight = document.createElement("span"); fRight.className = "lk"; fRight.textContent = FOOT_HINT;
   foot.appendChild(fLeft); foot.appendChild(fRight);
-  panel.appendChild(ph); panel.appendChild(list); panel.appendChild(help); panel.appendChild(foot);
+  panel.appendChild(ph); panel.appendChild(term); panel.appendChild(list); panel.appendChild(help); panel.appendChild(foot);
 
   var pinLayer = el("div", { id: "bh-pins" });
   pinLayer.style.cssText = "position:absolute;top:0;left:0;width:0;height:0;z-index:" + (Z + 1);
@@ -219,11 +282,28 @@
     var head = document.head || b;
     if (st.parentNode !== head) head.appendChild(st);
     [hl, input, panel, pinLayer].forEach(function (n) { if (n.parentNode !== b) b.appendChild(n); });
+    raiseUI();
     render();
   }
 
+  // A native modal <dialog> makes everything outside it inert (no focus, no typing), so the
+  // UI must live inside the topmost one; popover keeps it in the top layer, above any z-index.
+  function uiHost() {
+    var all = [];
+    try { all = document.querySelectorAll("dialog:modal"); } catch (e) {} // Chrome < 105
+    return all[all.length - 1] || document.body || document.documentElement;
+  }
+  function raise(n, host) {
+    if (n.parentNode !== host) host.appendChild(n); // moving a popover closes it
+    try { if (!n.matches(":popover-open")) n.showPopover(); } catch (e) {} // Chrome < 114
+  }
+  function raiseUI() { var h = uiHost(); raise(panel, h); raise(input, h); }
+  // A dialog can take the UI with it when it closes or unmounts.
+  function onDialogClose() { setTimeout(raiseUI, 0); }
+
   // ---------- hover highlight ----------
   function onMove(e) {
+    if (!panel.isConnected) raiseUI();
     if (_drag) { onDragMove(e); hl.style.display = "none"; return; }
     if (!S.mode) { hl.style.display = "none"; return; }
     var t = e.target;
@@ -313,10 +393,16 @@
     try {
       var first = clsTokens(classOf(t))[0] || "";
       var sel = t.tagName.toLowerCase() + (first ? "." + cssEsc(first) : "");
-      var all = document.querySelectorAll(sel);
-      if (all.length > 1) { var idx = Array.prototype.indexOf.call(all, t); if (idx >= 0) return (idx + 1) + " of " + all.length + " matching " + sel; }
+      var all = Array.prototype.filter.call(document.querySelectorAll(sel), function (n) { return !isUI(n); });
+      if (all.length > 1) { var idx = all.indexOf(t); if (idx >= 0) return (idx + 1) + " of " + all.length + " matching " + sel; }
     } catch (e) {}
     return "";
+  }
+  // Enclosing modal, as an opening tag: its title and body are often filled by JS, so the agent
+  // should know the element may not sit literally in a template.
+  function modalOf(t) {
+    var m = t.closest && t.closest("dialog,[role=dialog],[role=alertdialog],[aria-modal=true],.modal");
+    return m ? openTagOf(m.tagName.toLowerCase(), m.id || "", classOf(m), {}) : "";
   }
   var _STYLE_KEYS = ["fontSize", "fontWeight", "padding", "margin", "display", "borderRadius", "width", "height"];
   function stylesOf(cs) {
@@ -438,6 +524,60 @@
     } catch (e) {}
   }
 
+  // ---------- GitHub PR review ----------
+  // On a pull request diff a note anchors to file:line (GitHub's own data attributes), not
+  // to the DOM — that is what a coding agent needs to open the right place in the worktree.
+  function prInfo() {
+    if (!isPR()) return null;
+    var m = /^\/([^/]+\/[^/]+)\/pull\/(\d+)/.exec(location.pathname), o = { repo: m[1], num: m[2], branch: "", base: "" };
+    try {
+      var ss = document.querySelectorAll('script[type="application/json"]');
+      for (var i = 0; i < ss.length; i++) {
+        var t = ss[i].textContent, h = /"headBranch":"([^"]+)"/.exec(t), b = /"baseBranch":"([^"]+)"/.exec(t);
+        if (h) { o.branch = h[1]; o.base = b ? b[1] : ""; break; }
+      }
+    } catch (e) {}
+    return o;
+  }
+  function diffCell(node) {
+    node = node && node.nodeType === 1 ? node : node && node.parentElement;
+    if (!node || !node.closest) return null;
+    var td = node.closest("td"), tr = node.closest("tr");
+    if (!tr || !tr.closest('table[aria-label^="Diff for: "]')) return null;
+    var side = td && td.getAttribute("data-diff-side");
+    var cells = tr.querySelectorAll("td.diff-text-cell[data-line-number]"), pick = null;
+    for (var i = 0; i < cells.length; i++) if (cells[i] === td || (side && cells[i].getAttribute("data-diff-side") === side)) { pick = cells[i]; break; }
+    return pick || cells[cells.length - 1] || null; // default: the new side
+  }
+  function diffAnchor(node) {
+    var c = diffCell(node); if (!c) return null;
+    var tb = c.closest("table");
+    return {
+      file: tb.getAttribute("aria-label").slice(10).replace(/[\u200e\u200f]/g, "").trim(),
+      line: Number(c.getAttribute("data-line-number")),
+      side: c.getAttribute("data-diff-side") === "left" ? "old" : "new",
+      code: (c.textContent || "").replace(/\s+$/, "").slice(0, 400),
+      cell: c
+    };
+  }
+  function diffPending(d, r) {
+    var a = d.cell.getAttribute("data-line-anchor"); delete d.cell;
+    return {
+      kind: "diff", diff: d, tag: "td",
+      selector: a ? 'td[data-line-anchor="' + a + '"]' : "td",
+      rect: { x: Math.round(r.left + scrollX), y: Math.round(r.top + scrollY), w: Math.round(r.width), h: Math.round(r.height) }
+    };
+  }
+  function diffLabel(d) { return d.file + ":" + d.line + (d.endLine ? "-" + d.endLine : "") + (d.side === "old" ? " (old)" : ""); }
+  function openDiffInput(x, y) {
+    inSel.textContent = diffLabel(pending.diff);
+    inBadge.textContent = "Review"; inBadge.className = "bh-badge c";
+    inTa.value = ""; inTa.placeholder = "Review comment for this line…";
+    input.style.left = Math.max(8, Math.min(x, innerWidth - 320)) + "px"; input.style.top = Math.max(8, Math.min(y, innerHeight - 170)) + "px"; input.style.display = "block";
+    raiseUI();
+    setTimeout(function () { inTa.focus(); }, 0);
+  }
+
   var pending = null;
   function captureSelection() {
     var sel = null;
@@ -447,7 +587,26 @@
     if (isUI(range.commonAncestorContainer.nodeType === 1 ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement)) return false;
     var qRaw = range.toString();
     if (norm(qRaw).length < 3) return false;
-    var block = blockOf(range), r = range.getClientRects()[0] || range.getBoundingClientRect();
+    var r = range.getClientRects()[0] || range.getBoundingClientRect();
+    var d0 = diffAnchor(range.startContainer);
+    if (d0) {
+      var d1 = diffAnchor(range.endContainer);
+      if (d1 && d1.file === d0.file && d1.side === d0.side && d1.line > d0.line) {
+        d0.endLine = d1.line;
+        // rebuild the block from the cells: range.toString() glues line numbers into the text
+        var want = d0.cell.getAttribute("data-diff-side"), rows = [];
+        Array.prototype.forEach.call(d0.cell.closest("table").querySelectorAll("td.diff-text-cell[data-line-number]"), function (c) {
+          var n = Number(c.getAttribute("data-line-number"));
+          if (c.getAttribute("data-diff-side") === want && n >= d0.line && n <= d1.line) rows.push((c.textContent || "").replace(/\s+$/, ""));
+        });
+        d0.code = rows.slice(0, 40).join("\n").slice(0, 3000);
+      }
+      else if (norm(qRaw) !== norm(d0.code)) d0.sel = norm(qRaw).slice(0, 200);
+      pending = diffPending(d0, r);
+      openDiffInput(r.right, r.bottom + 8);
+      return true;
+    }
+    var block = blockOf(range);
     var ctx = ctxAround(range, 40);
     pending = {
       kind: "text",
@@ -456,6 +615,7 @@
       section: headingChain(range),
       selector: selectorFor(block), tag: block.tagName.toLowerCase(),
       html: openTagOf(block.tagName.toLowerCase(), block.id || "", classOf(block), attrsOf(block)),
+      inside: modalOf(block),
       rect: { x: Math.round(r.left + scrollX), y: Math.round(r.top + scrollY), w: Math.round(r.width), h: Math.round(r.height) }
     };
     inSel.textContent = "“" + pending.quote.slice(0, 90) + (pending.quote.length > 90 ? "…" : "") + "”";
@@ -463,11 +623,13 @@
     inTa.value = ""; inTa.placeholder = "Question / note for this text…";
     var x = Math.min(r.right, innerWidth - 320), y = Math.min(r.bottom + 8, innerHeight - 170);
     input.style.left = Math.max(8, x) + "px"; input.style.top = Math.max(8, y) + "px"; input.style.display = "block";
+    raiseUI();
     setTimeout(function () { inTa.focus(); }, 0);
     return true;
   }
   function onMouseUp(e) {
     if (_drag) { onDragEnd(); return; }
+    if (_resizing) { onResizeEnd(); return; }
     if (!S.mode || isUI(e.target)) return;
     if (input.style.display === "block") return;
     // let the browser finish the selection before reading it
@@ -480,13 +642,15 @@
     // an active text selection belongs to the mouseup → content-note path
     try { var _s = window.getSelection(); if (_s && !_s.isCollapsed) return; } catch (err) {}
     e.preventDefault(); e.stopPropagation();
-    var t = e.target, r = t.getBoundingClientRect(), cs = getComputedStyle(t);
+    var t = e.target, dd = diffAnchor(t);
+    if (dd) { var dc = dd.cell; pending = diffPending(dd, dc.getBoundingClientRect()); openDiffInput(e.clientX, e.clientY); return; }
+    var r = t.getBoundingClientRect(), cs = getComputedStyle(t);
     var id = t.id || "", cls = classOf(t), at = attrsOf(t);
     pending = {
       selector: selectorFor(t), tag: t.tagName.toLowerCase(),
       elId: id, cls: cls, attrs: at, html: openTagOf(t.tagName.toLowerCase(), id, cls, at),
       text: (t.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80),
-      label: nearestLabel(t), ord: ordinalOf(t), styles: stylesOf(cs), src: sourceLoc(t),
+      inside: modalOf(t), label: nearestLabel(t), ord: ordinalOf(t), styles: stylesOf(cs), src: sourceLoc(t),
       rect: { x: Math.round(r.left + scrollX), y: Math.round(r.top + scrollY), w: Math.round(r.width), h: Math.round(r.height) },
       color: cs.color, bg: cs.backgroundColor
     };
@@ -494,6 +658,7 @@
     inBadge.textContent = "Design"; inBadge.className = "bh-badge";
     var x = Math.min(e.clientX, innerWidth - 320), y = Math.min(e.clientY, innerHeight - 150);
     input.style.left = Math.max(8, x) + "px"; input.style.top = Math.max(8, y) + "px"; input.style.display = "block";
+    raiseUI();
     setTimeout(function () { inTa.focus(); }, 0);
   }
   function commit() {
@@ -501,7 +666,7 @@
     var note = inTa.value.trim(); if (!note) { cancel(); return; }
     pending.id = ++seq; pending.note = note; pending.ts = Date.now();
     S.items.push(pending); pending = null; input.style.display = "none";
-    if (S.items[S.items.length - 1].kind === "text") { try { window.getSelection().removeAllRanges(); } catch (e) {} }
+    if (S.items[S.items.length - 1].kind) { try { window.getSelection().removeAllRanges(); } catch (e) {} }
     save(); render();
   }
   function cancel() { pending = null; input.style.display = "none"; }
@@ -510,7 +675,6 @@
   function render() {
     if (!list || !pTitle) return;
     pTitle.textContent = "Annotations (" + S.items.length + ")";
-    bMode.textContent = S.mode ? "Pause" : "Resume";
     list.innerHTML = "";
     if (!S.items.length) {
       var em = el("div", { class: "empty" });
@@ -520,13 +684,15 @@
       });
       list.appendChild(em);
     }
-    S.items.forEach(function (a) {
-      var it = el("div", { class: "it" });
+    // Connected to a session → newest first: notes leave the list on Apply, so the top is "now".
+    (tSel.value ? S.items.slice().reverse() : S.items).forEach(function (a) {
+      var it = el("div", { class: "it" + (a.sent ? " sent" : "") });
       var n = el("span", { class: "n" }); n.textContent = a.id;
       var b = el("div", { class: "b" });
       var note = document.createElement("div"); note.textContent = a.note;
+      if (a.sent) { var tg = el("span", { class: "tag" }); tg.textContent = "sent"; note.appendChild(tg); }
       var s = el("div", { class: "s" });
-      s.textContent = a.kind === "text" ? "“" + a.quote.slice(0, 70) + (a.quote.length > 70 ? "…" : "") + "”" : a.selector;
+      s.textContent = a.kind === "diff" ? diffLabel(a.diff) : a.kind === "text" ? "“" + a.quote.slice(0, 70) + (a.quote.length > 70 ? "…" : "") + "”" : a.selector;
       b.appendChild(note); b.appendChild(s);
       var x = el("span", { class: "x" }); x.textContent = "✕";
       x.onclick = function () { S.items = S.items.filter(function (q) { return q.id !== a.id; }); save(); render(); };
@@ -540,7 +706,7 @@
     if (!pinLayer) return;
     pinLayer.innerHTML = "";
     S.items.forEach(function (a) {
-      var pin = el("div", { class: "bh-pin" }); pin.textContent = a.id; pin.title = a.note;
+      var pin = el("div", { class: "bh-pin" + (a.sent ? " sent" : "") }); pin.textContent = a.id; pin.title = a.note;
       var r = null;
       if (a.kind === "text") {
         var tr = _textRanges[a.id];
@@ -565,18 +731,31 @@
   document.addEventListener("click", onClick, true);
   document.addEventListener("mouseup", onMouseUp, true);
   function onKey(e) {
+    if (e.target === tipLink && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openShortcuts(); }
     if (e.key === "Escape" && input.style.display === "block") cancel();
-    // Alt+A toggles capture. Match the physical key (e.code) so it survives macOS Option-remapping
-    // (Option+A → "å") and non-US layouts; require no other modifier and skip while a note box is
-    // open. The extension also binds Alt+A as a browser command (immune to page accesskeys / the
-    // Alt-menu, but Chrome may leave it unassigned) — S.togglePause debounces so the two paths
-    // never double-toggle.
-    if (e.altKey && !e.shiftKey && !e.ctrlKey && !e.metaKey && e.code === "KeyA" && input.style.display !== "block") { e.preventDefault(); S.togglePause(); }
     // Alt+Shift+X clears all notes (confirms first). Physical key so layouts/macOS don't break it.
     if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && e.code === "KeyX" && input.style.display !== "block") { e.preventDefault(); clearAll(); }
+    if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && e.code === "KeyP" && input.style.display !== "block") { e.preventDefault(); pickSession(); }
+    // Fallback for when Chrome could not assign the Alt+Shift+C command (another extension held
+    // the key at install). If the command is assigned, Chrome consumes the key and this never runs.
+    if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && e.code === "KeyC" && input.style.display !== "block") { e.preventDefault(); copyMarkdown(); }
     if (input.style.display === "block" && (e.metaKey || e.ctrlKey) && e.key === "Enter") commit();
+    // Alt+Shift+Enter applies the unsent notes to the terminal session.
+    else if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && e.key === "Enter" && input.style.display !== "block") { e.preventDefault(); applyToTerminal(); }
   }
-  document.addEventListener("keydown", onKey, true);
+  // The page must not see input aimed at our UI: its hotkeys would swallow the typing and its
+  // focus traps would pull focus out of the note box. Window capture runs ahead of the page.
+  var SHIELD = ["keydown", "keyup", "keypress", "beforeinput", "input", "paste", "cut", "copy", "focusin", "focusout", "focus", "blur"];
+  function shield(e) { if (isUI(e.target) || isUI(e.relatedTarget)) e.stopImmediatePropagation(); }
+  window.addEventListener("keydown", onKey, true);
+  SHIELD.forEach(function (t) { window.addEventListener(t, shield, true); });
+  document.addEventListener("close", onDialogClose, true);
+  // Bubble phase, so our own handlers run first: "click outside" logic must not dismiss the
+  // page's modal or menu when you click inside the note box.
+  function stopBubble(e) { e.stopPropagation(); }
+  [input, panel].forEach(function (n) {
+    ["pointerdown", "pointerup", "mousedown", "mouseup", "click", "dblclick", "touchstart", "touchend"].forEach(function (t) { n.addEventListener(t, stopBubble); });
+  });
   window.addEventListener("scroll", scheduleLayout, true);
   window.addEventListener("resize", scheduleLayout);
 
@@ -619,42 +798,62 @@
     return "find by: the opening tag below";
   }
   // One-line strategy hint for the agent, derived from what we actually captured.
-  function envBanner() {
+  function envBanner(items) {
     var fws = {}, withSrc = 0, textN = 0;
-    S.items.forEach(function (a) { if (a.kind === "text") { textN++; return; } if (a.src) { if (a.src.fw) fws[a.src.fw] = 1; if (a.src.file || a.src.comp) withSrc++; } });
+    items.forEach(function (a) { if (a.kind === "text") { textN++; return; } if (a.src) { if (a.src.fw) fws[a.src.fw] = 1; if (a.src.file || a.src.comp) withSrc++; } });
     var names = Object.keys(fws), line;
     if (withSrc) line = "App: " + names.join("/") + " (dev build — each note carries a source file:line/<Component>; grep by data-testid / id / visible text, ignore hashed class names and the positional dom-path).";
     else if (names.length) line = "App: " + names.join("/") + " (component framework — grep by data-testid / id / visible text / aria-label; class names may be build-hashed; dom-path is positional, not source).";
-    else line = "Static / server-rendered — id, class, attributes and text appear literally in source; grep the opening tag, id or text.";
+    else line = "No component framework detected — id, class and attributes usually appear literally in source; grep the opening tag, id or text. Visible text can also come from JS, translations or stored data.";
     if (textN) line += "\nContent notes (quoted text): review notes about the content itself — grep the quote in the content source, then answer / verify / fix / expand as the note asks.";
     return line;
   }
-  function toMarkdown() {
-    var L = ["# Web annotations — " + S.items.length + " item(s)", "", "Source: " + location.href, "", envBanner(), ""];
-    S.items.forEach(function (a) {
+  var VISUAL_NOTE = /colou?r|size|font|bold|padding|margin|spac|width|height|align|border|radius|shadow|bigger|smaller|larger|wider|narrow|layout|position|move|center|centre|left|right|style|css|farb|veľk|väčš|menš|písm|tučn|medzer|okraj|šírk|výšk|zarovn|posun|štýl/i;
+  function MODAL_HINT(a) { return "inside modal: `" + a.inside + "` — its content may be filled by JS; if the text is not in a template, grep JS, translations and stored data"; }
+  function toMarkdown(items) {
+    items = items || S.items;
+    var nDiff = items.filter(function (a) { return a.kind === "diff"; }).length, pr = nDiff ? prInfo() : null;
+    var L = [(nDiff === items.length && nDiff ? "# PR review — " + items.length + " comment(s)" : "# Web annotations — " + items.length + " item(s)"), ""];
+    if (pr) L.push("PR: " + pr.repo + "#" + pr.num + (pr.branch ? " · branch `" + pr.branch + "`" + (pr.base ? " → `" + pr.base + "`" : "") : ""));
+    L.push("Source: " + location.href.split("#")[0], "");
+    if (nDiff !== items.length) L.push(envBanner(items), "");
+    items.forEach(function (a) {
       var r = a.rect || {};
+      if (a.kind === "diff") {
+        var d = a.diff;
+        L.push("## [#" + a.id + "] " + (a.note || ""));
+        L.push("file: " + diffLabel(d));
+        if (d.sel) L.push('about: "' + d.sel + '"');
+        L.push("```", d.code, "```", "");
+        return;
+      }
       if (a.kind === "text") {
         L.push("## [#" + a.id + "] " + (a.note || ""));
         L.push('> "' + a.quote + '"');
         if (a.section) L.push("section: " + a.section);
+        if (a.inside) L.push(MODAL_HINT(a));
         if (a.prefix || a.suffix) L.push("context: …" + (a.prefix || "") + "«quote»" + (a.suffix || "") + "…");
         L.push("block: `" + (a.html || ("<" + a.tag + ">")) + "` · dom-path: `" + a.selector + "`");
         L.push("");
         return;
       }
       L.push("## [#" + a.id + "] " + (a.note || ""));
-      L.push(findBy(a));
-      var anchor = "`" + (a.html || ("<" + a.tag + ">")) + "`";
-      if (a.text) anchor += '  — text: "' + a.text.slice(0, 80) + '"';
-      L.push(anchor);
+      var by = findBy(a);
+      if (a.text && by.indexOf(a.text.slice(0, 60)) === -1) by += ' · text: "' + a.text.slice(0, 80) + '"';
+      L.push(by);
+      L.push("`" + (a.html || ("<" + a.tag + ">")) + "`");
+      if (a.inside) L.push(MODAL_HINT(a));
       if (a.label) L.push('label: "' + a.label + '"');
       if (a.ord) L.push("instance: " + a.ord);
-      var m = ["dom-path (positional fallback): `" + a.selector + "`"];
-      if (r.w != null) m.push("box " + r.w + "x" + r.h + " @" + r.x + "," + r.y);
-      if (a.color) m.push("color " + a.color);
-      if (a.bg) m.push("bg " + a.bg);
-      if (a.styles) { var sl = []; for (var sk in a.styles) sl.push(sk + ":" + a.styles[sk]); if (sl.length) m.push("css " + sl.join(" ")); }
-      L.push(m.join(" · "));
+      var m = [];
+      if (a.selector !== "#" + a.elId) m.push("dom-path (positional fallback): `" + a.selector + "`");
+      // Layout numbers only help a visual change; for a wording fix they are noise.
+      var vis = VISUAL_NOTE.test(a.note || "");
+      if (vis && r.w != null) m.push("box " + r.w + "x" + r.h + " @" + r.x + "," + r.y);
+      if (vis && a.color) m.push("color " + a.color);
+      if (vis && a.bg && a.bg !== "rgba(0, 0, 0, 0)" && a.bg !== "transparent") m.push("bg " + a.bg);
+      if (vis && a.styles) { var sl = []; for (var sk in a.styles) sl.push(sk + ":" + a.styles[sk]); if (sl.length) m.push("css " + sl.join(" ")); }
+      if (m.length) L.push(m.join(" · "));
       L.push("");
     });
     return L.join("\n");
@@ -672,13 +871,94 @@
       navigator.clipboard.writeText(text).then(function () { flashCopy("✓ Copied"); }, fallback);
     } else { fallback(); }
   }
-  var PROMPT_PRE = "For each annotation below: locate the element in my source, make the described change, then re-check it in the browser. Prefer the `source:`/`component:` hint when present; otherwise grep by data-testid / id / visible text / aria-label. Ignore build-hashed class names and the positional dom-path. The captured css is the before-state. Notes with a quoted `> \"...\"` block are CONTENT notes: find the quote in the content source and answer / verify / fix / expand it as the note asks — reply per note.";
+  var PROMPT_PRE = "For each annotation below: locate the element in my source, make the described change, then re-check it in the browser. Prefer the `source:`/`component:` hint when present; otherwise grep by data-testid / id / visible text / aria-label. Ignore build-hashed class names and the positional dom-path. Any captured css is the before-state. Notes with a quoted `> \"...\"` block are CONTENT notes: find the quote in the content source and answer / verify / fix / expand it as the note asks — reply per note.";
+  var PR_PRE = "These are my review comments on a GitHub pull request diff. Check that this worktree is on the PR branch. For each comment: open `file:line` (line numbers are the PR head version; `(old)` means the base version / a removed line), then fix the code or answer the question as the comment asks. Reply per comment. Do not post anything to GitHub unless I ask.";
+  function promptPre(items) { return items.some(function (a) { return a.kind === "diff"; }) ? PR_PRE : PROMPT_PRE; }
+  // ---------- terminal bridge ----------
+  // The background talks to bridge/bh-bridge.mjs; it finds the tmux pane that printed this
+  // URL (where you clicked the link) and pastes the notes there as a submitted prompt.
+  var PANE_KEY = "bh-anno-pane"; // per-tab manual pick (sessionStorage survives reloads)
+  function bridgeCall(op, body, cb) {
+    try {
+      chrome.runtime.sendMessage({ type: "bh-bridge", op: op, body: body }, function (r) {
+        void chrome.runtime.lastError; cb(r || { error: "offline" });
+      });
+    } catch (e) { cb({ error: "offline" }); }
+  }
+  function paneLabel(p) {
+    return (p.status === "busy" ? "⏳ " : "") + (p.name || p.pane) + " · " + p.target;
+  }
+  function resolveOrigin() {
+    if (!_isExt) return;
+    term.style.display = "flex";
+    bridgeCall("origin", { url: location.href, pr: prInfo() }, function (r) {
+      var online = !r.error;
+      tSel.style.display = online ? "" : "none";
+      bApply.style.display = online ? "" : "none";
+      tOff.style.display = online ? "none" : "";
+      if (!online) return;
+      var stored = ""; try { stored = sessionStorage.getItem(PANE_KEY) || ""; } catch (e) {}
+      var matched = r.matches || [], panes = (r.panes || []).slice();
+      // panes that printed this URL first, then the rest by recency
+      panes.sort(function (a, b) { return (matched.indexOf(b.pane) >= 0) - (matched.indexOf(a.pane) >= 0); });
+      tSel.innerHTML = "";
+      var ph0 = document.createElement("option"); ph0.value = ""; ph0.textContent = "Pick a Claude session…";
+      tSel.appendChild(ph0);
+      panes.forEach(function (p) {
+        var o = document.createElement("option"); o.value = p.pane; o.textContent = paneLabel(p);
+        o.title = p.cwd; tSel.appendChild(o);
+      });
+      var want = stored && panes.some(function (p) { return p.pane === stored; }) ? stored : (r.best ? r.best.pane : "");
+      tSel.value = want;
+      render();
+      tGlyph.title = r.best && r.best.via === "branch" ? "On the PR branch " + r.branch + ": " + paneLabel(r.best) + " — " + r.best.cwd : r.best ? "Opened from " + paneLabel(r.best) + " — " + r.best.cwd : "Origin not found — pick the session";
+    });
+  }
+  tSel.onchange = function () { try { sessionStorage.setItem(PANE_KEY, tSel.value); } catch (e) {} render(); };
+  function pickSession() { if (!_isExt || tSel.style.display === "none") return; tSel.focus(); try { tSel.showPicker(); } catch (e) {} }
+  tOff.onclick = resolveOrigin;
+  function flashApply(label) { var o = "Apply"; bApply.textContent = label; setTimeout(function () { bApply.textContent = o; }, 1600); }
+  // Applied notes leave the list (the terminal session owns them now). The last batch is kept
+  // aside so a send to the wrong session can be undone from the footer.
+  var LAST_SENT = "bh-anno-last-sent", FOOT_LEFT = "Copy → paste to your agent";
+  function lastSent() {
+    try { var o = JSON.parse(localStorage.getItem(LAST_SENT)); if (o && o.key === getKey() && o.items.length) return o.items; } catch (e) {}
+    return null;
+  }
+  function showRestore() {
+    var ls = lastSent();
+    fLeft.className = ls ? "lk" : "";
+    fLeft.textContent = ls ? "↶ restore " + ls.length + " sent" : FOOT_LEFT;
+  }
+  fLeft.onclick = function () {
+    var ls = lastSent(); if (!ls) return;
+    ls.forEach(function (a) { delete a.sent; if (!S.items.some(function (q) { return q.id === a.id; })) S.items.push(a); });
+    S.items.sort(function (a, b) { return a.id - b.id; });
+    try { localStorage.removeItem(LAST_SENT); } catch (e) {}
+    save(); render(); showRestore();
+  };
+  function applyToTerminal() {
+    if (!_isExt) return;
+    var fresh = S.items.filter(function (a) { return !a.sent; });
+    if (!fresh.length) { flashApply("empty"); return; }
+    if (!tSel.value) { flashApply("pick session"); tSel.focus(); return; }
+    bApply.textContent = "…";
+    bridgeCall("send", { pane: tSel.value, text: promptPre(fresh) + "\n\n" + toMarkdown(fresh) }, function (r) {
+      if (r.error) { flashApply("✗ " + r.error.slice(0, 24)); bApply.title = r.error; return; }
+      try { localStorage.setItem(LAST_SENT, JSON.stringify({ key: getKey(), items: fresh })); } catch (e) {}
+      S.items = S.items.filter(function (a) { return !a.sent && fresh.indexOf(a) === -1; });
+      save(); render(); showRestore();
+      flashApply(r.state === "queued" ? "✓ Queued" : r.state === "running" ? "✓ Running" : "✓ Sent");
+    });
+  }
+  bApply.onclick = applyToTerminal;
+  showRestore();
+
   function copyMarkdown() { if (!S.items.length) { flashCopy("empty"); return; } copyText(toMarkdown()); }
   function copyJson() { if (!S.items.length) { flashCopy("empty"); return; } copyText(JSON.stringify(S.items, null, 2)); }
-  function copyPrompt() { if (!S.items.length) { flashCopy("empty"); return; } copyText(PROMPT_PRE + "\n\n" + toMarkdown()); }
+  function copyPrompt() { if (!S.items.length) { flashCopy("empty"); return; } copyText(promptPre(S.items) + "\n\n" + toMarkdown()); }
 
   function clearAll() { if (S.items.length && confirm("Clear all annotations on this page?")) S.clear(); }
-  function flipMode() { S.mode = !S.mode; render(); }
   // The footer "? shortcuts" link swaps the list for the cheatsheet (and back).
   function toggleHelp(force) {
     var on = typeof force === "boolean" ? force : help.style.display !== "block";
@@ -689,7 +969,6 @@
   }
   bSave.onclick = commit; bCancel.onclick = cancel;
   bCopy.onclick = copyMarkdown;
-  bMode.onclick = flipMode;
   bClear.onclick = clearAll;
   fRight.onclick = function () { toggleHelp(); };
   // chrome:// can't be navigated from page JS — ask the background to open it; standalone copies it.
@@ -705,7 +984,6 @@
     setTimeout(function () { tipLink.textContent = o; }, 1600);
   }
   tipLink.onclick = openShortcuts;
-  tipLink.onkeydown = function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openShortcuts(); } };
 
   // ---------- public API ----------
   S.show = function () { if (panel) panel.style.display = "flex"; };
@@ -715,17 +993,10 @@
   S.copy = copyMarkdown;      // background (Alt+Shift+C) calls this public method, not the closure
   S.copyJson = copyJson;      // console: window.__bhAnno.copyJson()
   S.copyPrompt = copyPrompt;
+  S.apply = applyToTerminal;  // paste unsent notes into the origin terminal session
   S.clear = function () { S.items = []; save(); render(); };
   // Flip from passive display to interactive capture.
   S.activate = function () { S.mode = true; render(); };
-  // Pause / resume capture — fired by both the browser command "Alt+A" and the in-page key.
-  // Debounce: if both reach us for the same press (~same ms), the 2nd is a no-op so we toggle once.
-  var _lastToggle = 0;
-  S.togglePause = function () {
-    var now = Date.now();
-    if (now - _lastToggle < 120) return;
-    _lastToggle = now; flipMode();
-  };
   // Full teardown — clean removal (drop all nodes + listeners + restore history) for any caller.
   S.destroy = function () {
     try {
@@ -733,7 +1004,9 @@
       document.removeEventListener("click", onClick, true);
       document.removeEventListener("mouseup", onMouseUp, true);
       try { if (window.CSS && CSS.highlights) CSS.highlights.delete("bh-anno-text"); } catch (e) {}
-      document.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("keydown", onKey, true);
+      SHIELD.forEach(function (t) { window.removeEventListener(t, shield, true); });
+      document.removeEventListener("close", onDialogClose, true);
       window.removeEventListener("scroll", scheduleLayout, true);
       window.removeEventListener("resize", scheduleLayout);
       if (_pinRAF) { cancelAnimationFrame(_pinRAF); _pinRAF = 0; }
@@ -750,5 +1023,6 @@
 
   S.ready = true;
   if (document.body) mount(); else document.addEventListener("DOMContentLoaded", mount);
+  resolveOrigin();
   return "browser-annotations: loaded (" + S.items.length + " existing)";
 })();

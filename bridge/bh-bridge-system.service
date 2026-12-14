@@ -1,0 +1,22 @@
+# System-level unit for the browser-annotations terminal bridge.
+# Runs under PID 1, not the per-user systemd manager. If an OOM kills the user manager
+# (seen on WSL), user services stay dead until someone restarts it; this unit does not.
+# Install: sudo bridge/install.sh --system
+[Unit]
+Description=browser-annotations terminal bridge (tmux pane lookup + paste) for __USER__
+After=network.target
+# Keep retrying forever: never hit the start limit and give up.
+StartLimitIntervalSec=0
+
+[Service]
+User=__USER__
+Environment=HOME=__HOME__
+Environment=PATH=__HOME__/.local/share/mise/shims:__HOME__/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/env node __BRIDGE_DIR__/bh-bridge.mjs
+Restart=always
+RestartSec=2
+# Small process; let the kernel pick something else when memory runs out.
+OOMScoreAdjust=-500
+
+[Install]
+WantedBy=multi-user.target

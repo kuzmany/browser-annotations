@@ -1,6 +1,7 @@
 # Privacy Policy — browser-annotations
 
-**Short version: the extension collects nothing, sends nothing, and has no server to send it to.**
+**Short version: the extension collects nothing, sends nothing off your machine, and has no server to
+send it to.**
 
 ## What it stores
 
@@ -14,8 +15,15 @@ overlay is active. That flag holds no page content.
 ## What leaves your browser
 
 Nothing, unless you make it: pressing **Copy** (or **Alt+Shift+C**) puts your notes on your system
-clipboard so you can paste them where you want. No network requests are made by this extension at all —
-no analytics, no telemetry, no crash reporting, no remote code, no account.
+clipboard so you can paste them where you want.
+
+The optional **terminal bridge** talks only to `http://127.0.0.1:47777` — a helper you run yourself on
+your own computer. When the overlay opens, it sends that helper the current tab's URL so the helper can
+find which terminal pane printed it; when you press **Apply**, it sends your notes to the helper, which
+pastes them into that pane. If the helper isn't running, these requests fail and nothing else happens.
+
+No other network requests are made — no analytics, no telemetry, no crash reporting, no remote code,
+no account.
 
 ## Permissions and why
 
@@ -26,8 +34,9 @@ no analytics, no telemetry, no crash reporting, no remote code, no account.
 | `storage` | Remember whether the overlay is on or off, per tab. |
 | `clipboardWrite` | Let the copy shortcut put the notes on your clipboard. |
 
-There are **no `host_permissions`** — the extension has no standing access to any website. It touches a
-page only after you turn it on there.
+| `http://127.0.0.1:47777/*` (host) | Reach the local terminal bridge on your own machine. Grants no access to any website. |
+
+The extension has no standing access to any website. It touches a page only after you turn it on there.
 
 ## Third parties
 

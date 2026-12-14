@@ -13,7 +13,7 @@ keep output agent-grep-friendly.
 - **SPA route-aware** — re-keys notes on `pushState`/`replaceState`/`popstate`/`hashchange` so notes don't vanish or save under the wrong path in React/Vue/Next apps.
 - **Exports** — Copy markdown (Alt+Shift+C) · Copy JSON (`window.__bhAnno.copyJson()`) · `window.__bhAnno.copyPrompt()` (markdown + a ready agent preamble) · `json()`.
 - **Honest feedback** — copy flashes ✓/empty; non-injectable pages (chrome://, Web Store, PDF, view-source:) show a red `!` badge + title instead of failing silently; 3-step empty-state guide.
-- **Shortcuts + in-app help** — Toggle (Alt+Shift+A) · Copy (Alt+Shift+C) · Pause (Alt+A) · Clear (Alt+Shift+X) · Save (⌘/Ctrl+Enter) · Cancel (Esc); the panel's **? shortcuts** link shows the cheatsheet.
+- **Shortcuts + in-app help** — Toggle (Alt+Shift+A) · Copy (Alt+Shift+C) · Clear (Alt+Shift+X) · Save (⌘/Ctrl+Enter) · Cancel (Esc); the panel's **? shortcuts** link shows the cheatsheet.
 - **Content notes** (v1.7.0) — select text instead of clicking an element to review the *content*: quote + prefix/suffix context + heading path (W3C TextQuoteSelector), painted with the CSS Custom Highlight API (no DOM mutation), re-resolved from `localStorage` after reload, repeats disambiguated by context.
 - **Note-box header** (v1.7.0) — DESIGN / CONTENT badge so the kind is visible while typing, and a drag handle to move the box off what it covers.
 
@@ -31,7 +31,6 @@ keep output agent-grep-friendly.
 - **First-run onboarding** (S) — one-time 3-step card on first enable + "pin me to the toolbar" nudge.
 - **Jump-to-pin** (M) — keyboard cursor through the list, Enter to scroll + flash the element.
 - **Burst capture** (S) — sticky mode: stay armed for the next element after Save.
-- **Pause/resume hardening** (S) — clear armed/paused badge so you never annotate by accident.
 - **Real icon set + store assets** (M) — dedicated 16/32/48/128 icons + promo screenshots/descriptions (under `store/`, not packaged).
 - ~~**PRIVACY.md + permission justification**~~ — *shipped v1.7.0* ([PRIVACY.md](PRIVACY.md)).
 

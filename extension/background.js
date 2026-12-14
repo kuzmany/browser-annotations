@@ -62,20 +62,39 @@ chrome.action.onClicked.addListener(async (tab) => {
   }
 });
 
-// Alt+Shift+C → copy markdown · Alt+A → pause/resume (both via the overlay's public methods)
+// Alt+Shift+C → copy markdown (via the overlay's public method)
 chrome.commands.onCommand.addListener(async (cmd, tab) => {
   if (!tab || tab.id == null) return;
   try {
     if (cmd === "copy-annotations") await callOverlay(tab.id, "copy");
-    else if (cmd === "toggle-pause") await callOverlay(tab.id, "togglePause");
   } catch (e) {}
 });
 
 // Content-script "? shortcuts" link → open Chrome's shortcuts page. chrome:// URLs are
 // off-limits to page JS, but the service worker can open one with chrome.tabs.create.
-chrome.runtime.onMessage.addListener((msg) => {
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg && msg.type === "bh-open-shortcuts") chrome.tabs.create({ url: "chrome://extensions/shortcuts" });
+  if (msg && msg.type === "bh-close" && sender.tab) { disable(sender.tab.id).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false })); return true; }
+  if (msg && msg.type === "bh-bridge") { bridge(msg.op, msg.body).then(sendResponse); return true; }
 });
+
+// Terminal bridge (bridge/bh-bridge.mjs, WSL/macOS/Linux) — finds the tmux pane that printed
+// this tab's URL and pastes notes into it. Called from here, not the page, so page CSP and
+// Private Network Access can't block it; the X-BH-Bridge header is the bridge's CSRF guard.
+const BRIDGE = "http://127.0.0.1:47777";
+async function bridge(op, body) {
+  try {
+    const r = await fetch(BRIDGE + "/" + op, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-BH-Bridge": "1" },
+      body: JSON.stringify(body || {}),
+    });
+    const j = await r.json().catch(() => ({}));
+    return r.ok ? j : { error: j.error || "HTTP " + r.status };
+  } catch (e) {
+    return { error: "offline" };
+  }
+}
 
 // reset state on reload/navigation and tab close → next toggle injects fresh
 chrome.tabs.onUpdated.addListener((tabId, info) => {

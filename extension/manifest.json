@@ -1,10 +1,11 @@
 {
   "manifest_version": 3,
   "name": "browser-annotations",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "minimum_chrome_version": "102",
   "description": "Point at any page or select its text, type what to change or ask, copy the notes to your AI coding agent.",
   "permissions": ["activeTab", "scripting", "storage", "clipboardWrite"],
+  "host_permissions": ["http://127.0.0.1:47777/*"],
   "action": { "default_title": "Toggle annotations (browser-annotations) — Alt+Shift+A" },
   "background": { "service_worker": "background.js" },
   "commands": {
@@ -15,10 +16,6 @@
     "copy-annotations": {
       "suggested_key": { "default": "Alt+Shift+C" },
       "description": "Copy all annotations as markdown (to paste into your agent)"
-    },
-    "toggle-pause": {
-      "suggested_key": { "default": "Alt+A" },
-      "description": "Pause / resume click capture"
     }
   },
   "icons": { "16": "icon.png", "48": "icon.png", "128": "icon.png" }
