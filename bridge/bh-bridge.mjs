@@ -41,7 +41,7 @@ async function tmux(args, input) {
 
 // ---------- panes ----------
 const PANE_FMT = ["pane_id", "session_name", "window_index", "window_name", "pane_index",
-  "pane_title", "pane_current_command", "pane_current_path", "window_activity"];
+  "pane_title", "pane_current_command", "pane_current_path", "window_activity", "window_id"];
 
 async function listPanes() {
   const out = await tmux(["list-panes", "-a", "-F", PANE_FMT.map((k) => `#{${k}}`).join(SEP)]);
@@ -61,9 +61,16 @@ async function listPanes() {
     }
   } catch {}
   const sessions = await claudeSessions();
+  const tabs = await tabOrder();
   return panes.map((p) => {
     const s = sessions[p.pane_id];
+    const t = tabs.windows[p.window_id];
     return {
+      // Tab-bar order: outer session by name, then tab, then the tabs of a nested
+      // session (tmux-nest) in place of its wrapper tab, then pane.
+      order: t ? t.order * 1000 + Number(p.pane_index || 0) : Number.MAX_SAFE_INTEGER,
+      group: t ? t.group : p.session_name,
+      tab: t ? t.tab : p.window_index,
       pane: p.pane_id,
       target: `${p.session_name}:${p.window_index}.${p.pane_index}`,
       cmd: p.pane_current_command,
@@ -75,6 +82,40 @@ async function listPanes() {
       recency: seen[p.pane_id] || Number(p.window_activity) || 0,
     };
   });
+}
+
+// Walk the tab bars the way you see them. A tmux-nest wrapper tab (window option @nest_inner
+// = inner session id) stands for the inner session's tabs; sessions with @nest_parent are
+// only reached through their wrapper. Returns window_id → { order, group, tab: "2›4" }.
+async function tabOrder() {
+  const windows = {};
+  let rows = [];
+  try {
+    rows = (await tmux(["list-windows", "-a", "-F",
+      ["session_id", "session_name", "window_index", "window_id", "@nest_inner", "@nest_parent"]
+        .map((k) => `#{${k}}`).join(SEP)])).trim().split("\n").filter(Boolean);
+  } catch { return { windows }; }
+  const bySession = new Map();
+  for (const r of rows) {
+    const [sid, sname, idx, wid, inner, parent] = r.split(SEP);
+    if (!bySession.has(sid)) bySession.set(sid, { sid, sname, nested: !!parent, wins: [] });
+    bySession.get(sid).wins.push({ idx: Number(idx), wid, inner });
+  }
+  let n = 0;
+  const seen = new Set();
+  const walk = (sess, group, prefix) => {
+    if (!sess || seen.has(sess.sid)) return;
+    seen.add(sess.sid);
+    for (const w of sess.wins.sort((a, b) => a.idx - b.idx)) {
+      const tab = prefix ? prefix + "›" + w.idx : String(w.idx);
+      if (w.inner && bySession.has(w.inner)) walk(bySession.get(w.inner), group, tab);
+      else if (!windows[w.wid]) windows[w.wid] = { order: n++, group, tab };
+    }
+  };
+  const all = [...bySession.values()].sort((a, b) => a.sname.localeCompare(b.sname));
+  for (const s of all) if (!s.nested) walk(s, s.sname, "");
+  for (const s of all) walk(s, s.sname, ""); // nested sessions whose wrapper is gone
+  return { windows };
 }
 
 // Claude Code sets the pane title to "<spinner> <task name>"; drop the spinner glyph.
@@ -147,6 +188,8 @@ async function onBranch(p, branch, repo) {
   return (await git(p.cwd, ["remote", "-v"])).toLowerCase().includes(repo.toLowerCase());
 }
 
+const byTab = (list) => list.slice().sort((a, b) => a.order - b.order);
+
 async function findOrigin(url, pr) {
   const panes = await listPanes();
   const branch = await prBranch(pr);
@@ -154,10 +197,10 @@ async function findOrigin(url, pr) {
     const agents = panes.filter((p) => p.agent).sort((a, b) => b.recency - a.recency);
     const flags = await Promise.all(agents.map((p) => onBranch(p, branch, pr.repo)));
     const hits = agents.filter((_, i) => flags[i]);
-    if (hits.length) return { best: { ...hits[0], via: "branch" }, branch, matches: hits.map((h) => h.pane), panes: agents };
+    if (hits.length) return { best: { ...hits[0], via: "branch" }, branch, matches: hits.map((h) => h.pane), panes: byTab(agents) };
   }
   const ns = needles(url);
-  if (!ns.length) return { best: null, panes: panes.filter((p) => p.agent) };
+  if (!ns.length) return { best: null, panes: byTab(panes.filter((p) => p.agent)) };
   // Agent panes first; fall back to every pane only when no agent pane printed the URL.
   const scan = async (cands) => {
     const hits = await Promise.all(cands.map(async (p) => {
@@ -171,8 +214,7 @@ async function findOrigin(url, pr) {
   let hits = await scan(panes.filter((p) => p.agent));
   if (!hits.length) hits = await scan(panes.filter((p) => !p.agent));
   const best = hits[0] || null;
-  const agents = panes.filter((p) => p.agent).sort((a, b) => b.recency - a.recency);
-  return { best, matches: hits.map((h) => h.pane), panes: agents };
+  return { best, matches: hits.map((h) => h.pane), panes: byTab(panes.filter((p) => p.agent)) };
 }
 
 // ---------- send ----------

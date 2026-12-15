@@ -109,8 +109,20 @@
     // terminal bridge row: origin session picker + Apply (hidden when not running as the extension)
     "#bh-term{display:none;align-items:center;gap:8px;padding:8px 10px 8px 14px;border-bottom:1px solid " + BORD + ";background:" + HDR + "}" +
     "#bh-term .g{color:" + ACCENT + ";font:700 13px/1 " + FONT + ";flex:0 0 auto}" +
-    "#bh-term select{flex:1;min-width:0;background:" + SURF + ";color:" + TXT + ";border:1px solid " + BORD + ";border-radius:999px;padding:6px 10px;font:12px/1.2 " + FONT + ";outline:none;cursor:pointer}" +
-    "#bh-term select:focus{border-color:" + ACCENT + "}" +
+    "#bh-term .sess{flex:1;min-width:0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:" + SURF + ";color:" + TXT + ";border:1px solid " + BORD + ";border-radius:999px;padding:6px 10px;font:12px/1.2 " + FONT + ";outline:none;cursor:pointer}" +
+    "#bh-term .sess:focus,#bh-term .sess.open{border-color:" + ACCENT + "}" +
+    // session picker: search box + sessions in tab-bar order, grouped by outer tmux session
+    "#bh-pick{display:none;flex-direction:column;flex:0 0 auto;border-bottom:1px solid " + BORD + ";background:" + HDR + "}" +
+    "#bh-pick input{margin:0 10px 8px 14px;background:" + SURF + ";color:" + TXT + ";border:1px solid " + BORD + ";border-radius:999px;padding:6px 10px;font:12px/1.2 " + FONT + ";outline:none}" +
+    "#bh-pick input:focus{border-color:" + ACCENT + "}" +
+    "#bh-pick .ls{overflow:auto;max-height:min(240px,24vh);padding:0 6px 6px}" +
+    "#bh-pick .gr{color:" + MUT + ";font:600 10px/1 " + FONT + ";letter-spacing:.4px;text-transform:uppercase;padding:8px 8px 4px}" +
+    "#bh-pick .it{display:flex;gap:8px;align-items:baseline;padding:5px 8px;border-radius:8px;cursor:pointer;font:12px/1.3 " + FONT + ";color:" + TXT + "}" +
+    "#bh-pick .it .tb{flex:0 0 auto;color:" + MUT + ";font-variant-numeric:tabular-nums;min-width:34px}" +
+    "#bh-pick .it .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
+    "#bh-pick .it.sel .nm{color:" + ACCENT + ";font-weight:600}" +
+    "#bh-pick .it.act{background:" + SURF + "}" +
+    "#bh-pick .none{color:" + MUT + ";font:12px/1.3 " + FONT + ";padding:6px 8px}" +
     "#bh-term .off{flex:1;color:" + MUT + ";font:11px/1.35 " + FONT + ";cursor:pointer}#bh-term .off:hover{color:" + TXT + "}" +
     "#bh-term .bh-btn{padding:7px 12px;flex:0 0 auto}" +
     "#bh-list .it.sent{opacity:.45}" +
@@ -229,11 +241,17 @@
   // Terminal bridge row — "↩ <session you clicked the link in>  [Apply]".
   var term = el("div", { id: "bh-term" });
   var tGlyph = el("span", { class: "g", title: "Notes go back to this terminal session" }); tGlyph.textContent = "↩";
-  var tSel = el("select", { title: "Claude session to apply the notes to" });
+  // tSel stays the state holder (value + onchange); tBtn + bh-pick are what you see.
+  var tSel = el("select"); tSel.style.display = "none";
+  var tBtn = el("button", { class: "sess", title: "Claude session to apply the notes to (Alt+Shift+P)" });
   var tOff = el("span", { class: "off", title: "Click to retry" });
   tOff.textContent = "Terminal bridge offline — start bh-bridge · retry"; tOff.style.display = "none";
   var bApply = btn("Apply", "p"); bApply.title = "Paste new notes into the session and submit (Alt+Shift+Enter)";
-  term.appendChild(tGlyph); term.appendChild(tSel); term.appendChild(tOff); term.appendChild(bApply);
+  term.appendChild(tGlyph); term.appendChild(tSel); term.appendChild(tBtn);
+  var pick = el("div", { id: "bh-pick" });
+  var pQ = el("input", { type: "search", placeholder: "Search sessions — name, tab, folder…", spellcheck: "false" });
+  var pList = el("div", { class: "ls" });
+  pick.appendChild(pQ); pick.appendChild(pList); term.appendChild(tOff); term.appendChild(bApply);
 
   // Shortcuts cheatsheet — the footer "? shortcuts" link swaps it in over the list.
   var help = el("div", { id: "bh-help" });
@@ -272,7 +290,7 @@
   var FOOT_HINT = "? shortcuts";
   var fRight = document.createElement("span"); fRight.className = "lk"; fRight.textContent = FOOT_HINT;
   foot.appendChild(fLeft); foot.appendChild(fRight);
-  panel.appendChild(ph); panel.appendChild(term); panel.appendChild(list); panel.appendChild(help); panel.appendChild(foot);
+  panel.appendChild(ph); panel.appendChild(term); panel.appendChild(pick); panel.appendChild(list); panel.appendChild(help); panel.appendChild(foot);
 
   var pinLayer = el("div", { id: "bh-pins" });
   pinLayer.style.cssText = "position:absolute;top:0;left:0;width:0;height:0;z-index:" + (Z + 1);
@@ -731,6 +749,7 @@
   document.addEventListener("click", onClick, true);
   document.addEventListener("mouseup", onMouseUp, true);
   function onKey(e) {
+    if (onPickKey(e)) return;
     if (e.target === tipLink && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openShortcuts(); }
     if (e.key === "Escape" && input.style.display === "block") cancel();
     // Alt+Shift+X clears all notes (confirms first). Physical key so layouts/macOS don't break it.
@@ -748,6 +767,7 @@
   var SHIELD = ["keydown", "keyup", "keypress", "beforeinput", "input", "paste", "cut", "copy", "focusin", "focusout", "focus", "blur"];
   function shield(e) { if (isUI(e.target) || isUI(e.relatedTarget)) e.stopImmediatePropagation(); }
   window.addEventListener("keydown", onKey, true);
+  window.addEventListener("input", onPickInput, true);
   SHIELD.forEach(function (t) { window.addEventListener(t, shield, true); });
   document.addEventListener("close", onDialogClose, true);
   // Bubble phase, so our own handlers run first: "click outside" logic must not dismiss the
@@ -886,21 +906,22 @@
     } catch (e) { cb({ error: "offline" }); }
   }
   function paneLabel(p) {
-    return (p.status === "busy" ? "⏳ " : "") + (p.name || p.pane) + " · " + p.target;
+    return (p.status === "busy" ? "⏳ " : "") + (p.name || p.pane) + " · " + (p.group ? p.group + " " + p.tab : p.target);
   }
   function resolveOrigin() {
     if (!_isExt) return;
     term.style.display = "flex";
     bridgeCall("origin", { url: location.href, pr: prInfo() }, function (r) {
       var online = !r.error;
-      tSel.style.display = online ? "" : "none";
+      tBtn.style.display = online ? "" : "none";
+      if (!online) closePick();
       bApply.style.display = online ? "" : "none";
       tOff.style.display = online ? "none" : "";
       if (!online) return;
       var stored = ""; try { stored = sessionStorage.getItem(PANE_KEY) || ""; } catch (e) {}
-      var matched = r.matches || [], panes = (r.panes || []).slice();
-      // panes that printed this URL first, then the rest by recency
-      panes.sort(function (a, b) { return (matched.indexOf(b.pane) >= 0) - (matched.indexOf(a.pane) >= 0); });
+      // the bridge sends panes in tab-bar order (nested tabs in place of their wrapper)
+      var panes = (r.panes || []).slice();
+      tPanes = panes; tMatched = r.matches || [];
       tSel.innerHTML = "";
       var ph0 = document.createElement("option"); ph0.value = ""; ph0.textContent = "Pick a Claude session…";
       tSel.appendChild(ph0);
@@ -910,12 +931,76 @@
       });
       var want = stored && panes.some(function (p) { return p.pane === stored; }) ? stored : (r.best ? r.best.pane : "");
       tSel.value = want;
+      syncBtn(); if (pick.style.display === "flex") drawPick();
       render();
       tGlyph.title = r.best && r.best.via === "branch" ? "On the PR branch " + r.branch + ": " + paneLabel(r.best) + " — " + r.best.cwd : r.best ? "Opened from " + paneLabel(r.best) + " — " + r.best.cwd : "Origin not found — pick the session";
     });
   }
-  tSel.onchange = function () { try { sessionStorage.setItem(PANE_KEY, tSel.value); } catch (e) {} render(); };
-  function pickSession() { if (!_isExt || tSel.style.display === "none") return; tSel.focus(); try { tSel.showPicker(); } catch (e) {} }
+  tSel.onchange = function () { try { sessionStorage.setItem(PANE_KEY, tSel.value); } catch (e) {} syncBtn(); render(); };
+  var tPanes = [], tMatched = [], pAct = 0, pShown = [];
+  function paneByID(id) { for (var i = 0; i < tPanes.length; i++) if (tPanes[i].pane === id) return tPanes[i]; return null; }
+  function syncBtn() {
+    var p = paneByID(tSel.value);
+    tBtn.textContent = p ? paneLabel(p) : "Pick a Claude session…";
+    tBtn.title = (p ? p.cwd + "\n" : "") + "Claude session to apply the notes to (Alt+Shift+P)";
+  }
+  // Every word must match somewhere in name, tab, tmux target, group or folder.
+  function pickMatch(p, words) {
+    var hay = [p.name, p.group, p.tab, p.target, p.cwd, p.status === "busy" ? "busy" : ""].join(" ").toLowerCase();
+    return words.every(function (w) { return hay.indexOf(w) >= 0; });
+  }
+  function drawPick() {
+    var words = pQ.value.toLowerCase().split(/\s+/).filter(Boolean);
+    pShown = tPanes.filter(function (p) { return pickMatch(p, words); });
+    if (pAct >= pShown.length) pAct = Math.max(0, pShown.length - 1);
+    pList.innerHTML = "";
+    if (!pShown.length) { var n = document.createElement("div"); n.className = "none"; n.textContent = tPanes.length ? "No session matches" : "No Claude sessions in tmux"; pList.appendChild(n); return; }
+    var group = null;
+    pShown.forEach(function (p, i) {
+      if (p.group !== group) { group = p.group; var g = document.createElement("div"); g.className = "gr"; g.textContent = group || "tmux"; pList.appendChild(g); }
+      var it = document.createElement("div");
+      it.className = "it" + (p.pane === tSel.value ? " sel" : "") + (i === pAct ? " act" : "");
+      it.title = p.target + " — " + p.cwd;
+      var tb = document.createElement("span"); tb.className = "tb"; tb.textContent = p.tab != null ? String(p.tab) : p.target;
+      var nm = document.createElement("span"); nm.className = "nm";
+      nm.textContent = (p.status === "busy" ? "⏳ " : "") + (tMatched.indexOf(p.pane) >= 0 ? "↩ " : "") + (p.name || p.pane);
+      it.appendChild(tb); it.appendChild(nm);
+      it.onmousemove = function () { if (pAct !== i) { pAct = i; markAct(); } };
+      it.onclick = function () { choosePane(p.pane); };
+      pList.appendChild(it);
+    });
+  }
+  function markAct() {
+    var its = pList.querySelectorAll(".it");
+    for (var i = 0; i < its.length; i++) its[i].classList.toggle("act", i === pAct);
+    // Scroll only the list: scrollIntoView would also scroll the overflow:hidden panel.
+    var it = its[pAct]; if (!it) return;
+    var top = it.offsetTop - pList.offsetTop, bot = top + it.offsetHeight;
+    if (top < pList.scrollTop + 22) pList.scrollTop = Math.max(0, top - 22); // keep the group header visible
+    else if (bot > pList.scrollTop + pList.clientHeight) pList.scrollTop = bot - pList.clientHeight;
+  }
+  function choosePane(id) { tSel.value = id; tSel.onchange(); closePick(); }
+  function openPick() {
+    pQ.value = ""; pick.style.display = "flex"; tBtn.classList.add("open");
+    pAct = 0; drawPick();
+    for (var i = 0; i < pShown.length; i++) if (pShown[i].pane === tSel.value) { pAct = i; break; }
+    markAct(); pQ.focus();
+  }
+  function closePick() { pick.style.display = "none"; tBtn.classList.remove("open"); }
+  tBtn.onclick = function () { if (pick.style.display === "flex") closePick(); else openPick(); };
+  // Called from the window-capture handlers: the shield stops key/input events from reaching
+  // our own elements' listeners, so pQ.onkeydown/oninput would never run.
+  function onPickInput(e) { if (e.target === pQ) { pAct = 0; drawPick(); } }
+  function onPickKey(e) {
+    if (e.target !== pQ) return false;
+    if (e.key === "ArrowDown") { e.preventDefault(); if (pAct < pShown.length - 1) { pAct++; markAct(); } }
+    else if (e.key === "ArrowUp") { e.preventDefault(); if (pAct > 0) { pAct--; markAct(); } }
+    else if (e.key === "Enter" && !e.altKey) { e.preventDefault(); if (pShown[pAct]) choosePane(pShown[pAct].pane); }
+    else if (e.key === "Escape") { e.preventDefault(); closePick(); tBtn.focus(); }
+    else return false;
+    return true;
+  }
+  function pickSession() { if (!_isExt || tBtn.style.display === "none") return; openPick(); }
   tOff.onclick = resolveOrigin;
   function flashApply(label) { var o = "Apply"; bApply.textContent = label; setTimeout(function () { bApply.textContent = o; }, 1600); }
   // Applied notes leave the list (the terminal session owns them now). The last batch is kept
@@ -941,7 +1026,7 @@
     if (!_isExt) return;
     var fresh = S.items.filter(function (a) { return !a.sent; });
     if (!fresh.length) { flashApply("empty"); return; }
-    if (!tSel.value) { flashApply("pick session"); tSel.focus(); return; }
+    if (!tSel.value) { flashApply("pick session"); openPick(); return; }
     bApply.textContent = "…";
     bridgeCall("send", { pane: tSel.value, text: promptPre(fresh) + "\n\n" + toMarkdown(fresh) }, function (r) {
       if (r.error) { flashApply("✗ " + r.error.slice(0, 24)); bApply.title = r.error; return; }
@@ -1005,6 +1090,7 @@
       document.removeEventListener("mouseup", onMouseUp, true);
       try { if (window.CSS && CSS.highlights) CSS.highlights.delete("bh-anno-text"); } catch (e) {}
       window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("input", onPickInput, true);
       SHIELD.forEach(function (t) { window.removeEventListener(t, shield, true); });
       document.removeEventListener("close", onDialogClose, true);
       window.removeEventListener("scroll", scheduleLayout, true);

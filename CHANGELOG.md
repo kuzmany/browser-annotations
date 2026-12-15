@@ -5,6 +5,7 @@ All notable changes to this extension. Versions follow the `manifest.json` versi
 ## [1.8.0] — 2026-10-21
 
 ### Added
+- **Session search.** The session picker (Alt+Shift+P) is a search box: type words from the name, tab, tmux target or folder; ↑/↓ and Enter pick, Esc closes. Sessions are listed in tab-bar order, grouped by outer tmux session, with tmux-nest inner tabs (`2›4`) in place of their wrapper tab. `↩` marks sessions that printed this page's URL.
 - **✕ in the panel header** hides the overlay, same as Alt+Shift+A. Notes are kept.
 - **GitHub PR review:** on a pull request diff, click a line or select lines to write a review comment anchored to `file:line` (old/new side) with the code. Apply routes to the session whose worktree is on the PR head branch (bridge checks `git branch` per pane; falls back to `gh pr view`).
 - **Apply to terminal.** A new panel row shows the tmux session the page was opened from — found by
